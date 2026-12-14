@@ -1,69 +1,88 @@
-# SUBWAY-SURFERS
+# Subway Run – played with your body
 
-English ｜ [中文](./README_ZH.md)
+A three-lane endless runner (three.js, TypeScript, Vite) that you control by jogging in front of your webcam.
+Body tracking uses Google MediaPipe Pose Landmarker and runs entirely in the browser: no backend, and camera pictures are never stored or sent.
 
-A three-lane endless runner made with three.js and TypeScript.
-
-> The online version at <https://subway-surfers-threejs.vercel.app/> is still the **old** version until this branch is deployed.
+Based on the open-source clone [DanielLin0516/SUBWAY-SURFERS](https://github.com/DanielLin0516/SUBWAY-SURFERS).
+The original has no license file: fine for private use, ask the author before publishing anything.
 
 ## Play
 
-| | Keyboard | Touch |
+1. `npm install`, then `npm run dev` and open <http://localhost:5173>
+2. Allow camera access. Stand 2–3 m away so your whole upper body and hips are in the picture.
+3. Stand still in the middle for 3 s. This calibrates your hip height, then the round starts by itself.
+
+| Action | Body | Keyboard |
 |---|---|---|
-| Change lane | ← → or A D | swipe left / right |
-| Jump | ↑, W or Space | swipe up |
-| Roll (in the air: drop fast, then roll) | ↓ or S | swipe down |
-| Pause | Esc or P | pause button |
-| Sound on/off | M | sound button |
+| Change lane | Hip in the left / middle / right third of the camera picture | ← → or A D |
+| Run | Swing your arms like when jogging | – |
+| Jump | Hip above the calibrated base line by a margin (jump up) | ↑, W or Space |
+| Roll | Hip below the base line by a larger margin (squat) | ↓ or S |
+| Pause | Leave the picture (resumes when you are back for 1 s) | Esc or P |
+| Body / keyboard control | – | K |
+| Sound on/off | – | M |
 
-A swipe fires as soon as the finger has moved far enough, and one touch can swipe twice. Works in portrait and landscape.
+**Keep jogging:** when you stop swinging your arms for about 1 s, a big **"Joggen!"** appears with a 3 s countdown. Jog again to keep going, otherwise the round ends like a crash. Right after a jump or roll there is a 2 s grace period.
+On the result screen, jog for 1.5 s or stand still for 3 s to start the next round.
 
-## Features
-
-- **Lane-based collision.** Each obstacle is an interval along the track, across its lane, and in height; the runner is a small box. Results are exact and repeatable. Forgiving edges: clipping a corner while leaving a lane is ignored; steering into the side of something bounces you back with a stumble (two stumbles within 4.5 s and you are caught); coming down onto a low barrier or a roof lets you stand on it.
-- **Obstacles:** low barriers (jump), hurdles (jump or roll), overhead gates (roll), trains (dodge, or run up a ramp and along the roofs), and oncoming trains with blinking headlights, a light band on the track, a horn and a growing rumble (they wait until you are 70 m from where you meet, then come at 0.6x your speed; the path search knows exactly where you meet).
-- **Feel:** fast eased lane changes (0.15 s), lane changes in the air, jump buffer (a jump pressed just before landing still happens), coyote time, fast fall, jump out of a roll, speed rising slowly from 12 to 27 m/s.
-- **Endless map** built in ~100 m chunks. Every chunk is checked with a path search before it is used, so there is always a way through; difficulty grows with distance. Coins are laid along that way.
-- **Coins, score multiplier** (rises every 800 m), **best score** and coin bank saved in localStorage.
-- **Power-ups:** magnet, spring shoes (jump onto trains), double score.
-- **Sound** synthesised with WebAudio (no audio files), with a simple beat that speeds up with you.
-- **Screens:** loading (real byte-count progress), title, pause, result. Traditional Chinese, Simplified Chinese and English, picked from the browser.
-- **Performance:** everything repeated is an InstancedMesh written fresh each frame from the game state (no objects created during play), a fixed light set and every shader compiled before play, pixel ratio capped at 2 and lowered automatically when frames are slow.
+The camera preview in the bottom-left corner shows your skeleton, the three lane thirds (yours is highlighted) and the jump (blue), base (white) and roll (red) lines.
 
 ## Develop
 
 ```bash
-npm install
-npm run dev        # http://localhost:5173
-npm run build      # type-check + build to dist/
-npm run preview    # serve dist/ on http://localhost:4173
+npm install            # also copies the MediaPipe WASM and downloads the pose model to public/mediapipe/
+npm run dev            # http://localhost:5173  (add ?debug for live measurements)
+npm run build          # type-check + build to dist/
+npm run type-check     # tsc only
+npm run test:gestures  # gesture tests without a webcam (tests/gestures.mjs)
+npm run preview        # serve dist/ on http://localhost:4173
 ```
 
-### Models
+### Tuning
 
-`public/assets/core.glb` (runner, trains, barriers, coin; needed for the first screen) and `public/assets/scenery.glb` (houses; loaded in the background) are generated from the source models in `art/source-glb/` with Blender:
+All thresholds and times are in [`src/pose/config.ts`](src/pose/config.ts), for example:
 
-```bash
-npm run assets     # Blender in background mode: tools/build_assets.py, then tools/slim_glb.mjs
-```
+| Setting | Meaning |
+|---|---|
+| `lane.margin` | how far past a third's border the hip must go before the lane changes |
+| `jump.rise` / `crouch.drop` | jump / roll margins above / below the calibrated hip height (in shoulder widths) |
+| `jog.*` | arm swing needed to count as jogging |
+| `guard.*` | warning delay, countdown, grace periods |
+| `detectEvery` | run pose detection on every n-th camera frame |
+
+Open the game with `?debug` to see FPS, detection time, latency and the current values. Rules and the change log of the thresholds are in [`docs/gesten.md`](docs/gesten.md).
+
+### Performance
+
+Pose detection runs in a Web Worker ([`src/pose/poseWorker.ts`](src/pose/poseWorker.ts)) on every second camera frame, so it never blocks drawing: the game holds 60 FPS with the camera on.
+The worker is an ES module (`worker.format: 'es'` in `vite.config.ts`), which MediaPipe needs to load its WASM loader there.
 
 ### Tests
 
-The tests drive the built game in headless Chrome through the DevTools protocol. Open the page with `?test` to get `window.__run` (step time, place obstacles, send input, read state).
+- `npm run test:gestures` feeds synthetic landmark sequences through the gesture code (lanes, jogging, jump, roll, "Joggen!" guard).
+- The original game tests drive the built game in headless Chrome through the DevTools protocol. Open the page with `?test` to get `window.__run`; body control is off in this mode.
 
 ```bash
 npm run build && npm run preview &
-google-chrome --headless=new --remote-debugging-port=9222 &
+chrome --headless=new --remote-debugging-port=9222 &
 CDP_PORT=9222 GAME_URL=http://127.0.0.1:4173/ node tests/e2e.mjs     # collision, feel, map, pools, shaders
 CDP_PORT=9222 GAME_URL=http://127.0.0.1:4173/ node tests/input.mjs   # swipes and keys
 ```
 
+The 3D models in `public/assets/` are prebuilt (`npm run assets` needs Blender on macOS and is not needed).
+
 ## Layout
 
 ```
+src/pose/     body control: config.ts, camera.ts, landmarker.ts + poseWorker.ts (MediaPipe), smoothing.ts,
+              calibration.ts, gestures.ts (pure functions), jogGuard.ts, overlay.ts, index.ts (glue to main.ts)
 src/sim/      game rules, no three.js: sim.ts (runner, collision, pickups), track.ts (map + path search)
 src/view/     three.js: world.ts (scene, camera), player.ts, pools.ts (instancing), fx.ts, textures.ts
 src/          main.ts (states, loop, test hook), ui.ts, input.ts, audio.ts, i18n.ts, storage.ts
-tools/        build_assets.py (Blender), slim_glb.mjs
-tests/        browser tests
+tools/        pose_assets.mjs (MediaPipe files), build_assets.py (Blender), slim_glb.mjs
+tests/        gestures.mjs, browser tests
+docs/         architecture, gestures, decisions (German)
 ```
+
+Changes to the original game are kept small and marked with `// pose:` so updates from upstream stay easy.
+See [`BACKLOG.md`](BACKLOG.md) for what is done and what is next.
