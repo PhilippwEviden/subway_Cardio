@@ -12,6 +12,7 @@ import { load, save } from './storage';
 import { OB, trainLength, speedAt, SPEED, laneX, MOVER } from './config';
 import type { ObKind, PowerKind, SimEvent } from './sim/types';
 import { startPose } from './pose'; // pose: body control via webcam
+import { logger } from './pose/logger'; // pose: logging system
 
 interface Boot {
   set(p: number, label?: string): void;
@@ -177,6 +178,11 @@ async function main() {
         save('bank', bank);
         ui.result({ score, coins: sim.coins, distance: Math.floor(sim.d), best, newBest });
         overTimer = 0;
+        // pose: save logs after game ends
+        if (logger.isEnabled()) {
+          logger.log('game_ended', { score, coins: sim.coins, distance: Math.floor(sim.d) });
+          logger.downloadLogsAsMarkdown();
+        }
         break;
       }
       case 'hint': {

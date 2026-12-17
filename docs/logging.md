@@ -48,15 +48,28 @@ console.log(__logger.getLogs());
 // Logs als CSV herunterladen
 __logger.downloadLogs();
 
+// Logs als Markdown herunterladen
+__logger.downloadLogsAsMarkdown();
+
 // Zusammenfassung mit Statistiken anzeigen
 __logger.printSummary();
 
 // Logs als formatierter Text anschauen
 console.log(__logger.exportLogs());
 
+// Logs als Markdown anschauen
+console.log(__logger.exportToMarkdown());
+
 // Logs löschen
 __logger.clear();
 ```
+
+## Automatisches Speichern nach Spielrunde
+
+Wenn Logging aktiviert ist (`VITE_LOGGING=true`), wird nach jeder Spielrunde automatisch:
+1. Eine Markdown-Datei mit allen Logs heruntergeladen
+2. Der Dateiname: `game-logs-{TIMESTAMP}.md`
+3. Die Datei enthält Statistiken und alle Log-Einträge in einer Tabelle
 
 ## Beispielintegration
 

@@ -88,6 +88,59 @@ class Logger {
     URL.revokeObjectURL(url);
   }
 
+  exportToMarkdown(): string {
+    if (this.logs.length === 0) return '# Keine Logs vorhanden';
+
+    const summary = this.getSummary();
+    const timestamp = new Date().toISOString();
+
+    let markdown = `# Spielrunden-Logs\n\n`;
+    markdown += `**Exportiert:** ${timestamp}\n`;
+    markdown += `**Einträge:** ${this.logs.length}\n`;
+
+    if (summary) {
+      markdown += `**Gesamtzeit:** ${summary.totalTime}ms\n\n`;
+
+      markdown += `## 📊 Statistik\n\n`;
+      markdown += `| Schritt | Häufigkeit | Ø Dauer (ms) |\n`;
+      markdown += `|--------|-----------|---------------|\n`;
+
+      Object.entries(summary.stepCounts).forEach(([step, count]) => {
+        const avgDuration = summary.avgDurations[step] || '—';
+        markdown += `| ${step} | ${count} | ${avgDuration} |\n`;
+      });
+    }
+
+    markdown += `\n## 📝 Detaillierte Logs\n\n`;
+    markdown += `| Zeit | Schritt | Dauer (ms) | Details |\n`;
+    markdown += `|------|---------|-----------|----------|\n`;
+
+    this.logs.forEach((log) => {
+      const time = new Date(log.time).toLocaleTimeString('de-DE');
+      const duration = log.duration?.toFixed(2) || '—';
+      const details = log.details ? JSON.stringify(log.details) : '—';
+      markdown += `| ${time} | ${log.step} | ${duration} | ${details} |\n`;
+    });
+
+    return markdown;
+  }
+
+  downloadLogsAsMarkdown() {
+    if (!this.enabled) {
+      console.warn('Logging is not enabled');
+      return;
+    }
+
+    const markdown = this.exportToMarkdown();
+    const blob = new Blob([markdown], { type: 'text/markdown' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `game-logs-${Date.now()}.md`;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
   private logsToCSV(): string {
     const header = 'Time,Step,Duration (ms),Details\n';
     const rows = this.logs.map((l) => {
