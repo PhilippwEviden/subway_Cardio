@@ -1,5 +1,7 @@
 // All thresholds and times for the body control in one place. Distances are in shoulder widths (sw),
 // times in seconds. See docs/gesten.md for the reasoning and the change log.
+/// <reference types="vite/client" />
+
 export const POSE = {
   model: 'mediapipe/pose_landmarker_lite.task',
   wasm: 'mediapipe/wasm',
@@ -7,13 +9,13 @@ export const POSE = {
   /** run pose detection on every n-th camera frame only (2 → 15 per second at 30 fps); it runs in a worker */
   detectEvery: 2,
 
-  smoothing: { minCutoff: 1.5, beta: 0.05, dCutoff: 1.0 },
+  smoothing: { minCutoff: 2, beta: 0.05, dCutoff: 1.0 },
 
   calibration: {
     duration: 3,
     /** max hip movement while standing still, in sw */
     maxMotion: 0.12,
-  },
+  }, 
 
   lane: {
     /** the camera picture is split in thirds; to leave a third the hip must be this far past its border (share of picture width) */
@@ -39,13 +41,13 @@ export const POSE = {
     /** margin above the base line */
     rise: 0.25,
     /** after a jump nothing fires for this long */
-    lock: 0.4,
+    lock: 0.3,
   },
 
   crouch: {
     /** margin below the base line (deep enough that dipping down to take off for a jump does not count) */
     drop: 0.6,
-    lock: 0.4,
+    lock: 0.3,
   },
 
   /** shoulder width follows slow changes (stepping closer to the camera); the hip base line stays as calibrated */
@@ -74,4 +76,9 @@ export const POSE = {
   restartJog: 1.5,
   /** on the result screen: nothing restarts before this many seconds after the crash */
   overDelay: 3,
+} as const;
+
+/** Logging configuration. Enable with VITE_LOGGING=true in .env */
+export const LOGGING = {
+  enabled: import.meta.env.VITE_LOGGING === 'true',
 } as const;
