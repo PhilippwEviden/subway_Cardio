@@ -127,6 +127,7 @@ class Control {
 
   /** A detection result came back from the worker for the camera frame taken at nowMs. */
   private frame(nowMs: number, raw: Pt[] | undefined) {
+    logger.startTimer('pose_frame_processing');
     if (!this.lm) return;
     const t = nowMs / 1000;
     const dt = this.lastT < 0 ? 0 : Math.min(0.2, t - this.lastT);
@@ -146,6 +147,7 @@ class Control {
     this.overlay.draw(this.video, smooth, !!this.body, this.body && this.enabled ? this.gestures.lane.zone : -1, levels);
     this.overlay.setStatus(this.status());
     if (this.debugOn) this.overlay.debug(this.debugText());
+    logger.endTimer('pose_frame_processing', { body_found: !!this.body, detect_ms: this.detectMs.toFixed(1) });
   }
 
   private control(dt: number, frameMs: number) {
