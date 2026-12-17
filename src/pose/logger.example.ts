@@ -66,7 +66,7 @@ function detectJogging(landmarks: any[]): boolean {
   return isJogging;
 }
 
-function detectRoll(landmarks: any[]): boolean {
+function detectRoll(_landmarks: any[]): boolean {
   logger.log('roll_detection', { hipDrop: 0.6 });
   return false; // Placeholder
 }
