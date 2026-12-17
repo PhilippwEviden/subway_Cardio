@@ -1,6 +1,7 @@
 // Gesture recognition as plain logic: body points in, events out. No DOM, no camera, so it can be fed
 // with recorded landmark sequences in tests.
 import { POSE } from './config';
+import { logger } from './logger';
 import type { Pt } from './smoothing';
 
 export const LM = {
@@ -116,6 +117,7 @@ export class JogDetector {
   private r = new Swing();
   private hist: { t: number; l: number; r: number }[] = [];
   jogging = false;
+  private previousJogging = false;
   /** correlation of both wrists over the window: about -1 when jogging, +1 when both arms move together */
   sync = 0;
 
@@ -126,6 +128,9 @@ export class JogDetector {
     while (this.hist.length && this.hist[0].t < b.t - POSE.jog.window) this.hist.shift();
     this.sync = correlation(this.hist);
     this.jogging = this.l.active(b.t) && this.r.active(b.t) && this.sync < POSE.jog.maxCorrelation;
+    if (!this.previousJogging && this.jogging) logger.log('jog_started', { rate: this.rate.toFixed(2), sync: this.sync.toFixed(2) });
+    if (this.previousJogging && !this.jogging) logger.log('jog_stopped', { rate: this.rate.toFixed(2) });
+    this.previousJogging = this.jogging;
     return this.jogging;
   }
 
@@ -137,7 +142,7 @@ export class JogDetector {
 
   get rate() { return Math.min(this.l.turns.length, this.r.turns.length) / POSE.jog.window; }
 
-  reset() { this.l.reset(); this.r.reset(); this.hist = []; this.jogging = false; this.sync = 0; }
+  reset() { this.l.reset(); this.r.reset(); this.hist = []; this.jogging = false; this.previousJogging = false; this.sync = 0; }
 }
 
 function correlation(h: { l: number; r: number }[]) {
@@ -171,8 +176,14 @@ export class JumpCrouch {
     this.rise = (c.hipY - b.hipY) / c.sw;
     if (!this.armed && Math.abs(this.rise) < Math.min(jump.rise, crouch.drop) / 2) this.armed = true;
     if (this.lock > 0 || !this.armed) return null;
-    if (this.rise >= jump.rise) return this.fire(jump.lock, 'up');
-    if (-this.rise >= crouch.drop) return this.fire(crouch.lock, 'down');
+    if (this.rise >= jump.rise) {
+      logger.log('jump_detected', { rise: this.rise.toFixed(3), threshold: jump.rise.toFixed(3) });
+      return this.fire(jump.lock, 'up');
+    }
+    if (-this.rise >= crouch.drop) {
+      logger.log('crouch_detected', { drop: (-this.rise).toFixed(3), threshold: crouch.drop.toFixed(3) });
+      return this.fire(crouch.lock, 'down');
+    }
     return null;
   }
 

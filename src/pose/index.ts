@@ -1,5 +1,6 @@
 // Connects camera, pose detection, gestures and the "Joggen!" guard with the game in main.ts.
 import { POSE } from './config';
+import { logger } from './logger';
 import { startCamera } from './camera';
 import { Landmarker } from './landmarker';
 import { PointSmoother, type Pt } from './smoothing';
@@ -69,8 +70,10 @@ class Control {
 
   async init() {
     await startCamera(this.video);
+    logger.log('camera_started');
     this.overlay.setBanner('Körpererkennung wird geladen …');
     this.lm = await Landmarker.create((lm, t) => this.frame(t, lm));
+    logger.log('pose_model_loaded');
     this.ready = true;
     this.overlay.setBanner('');
     this.loop();
@@ -233,6 +236,7 @@ class Control {
     const c = this.calibrator.add(b);
     if (c) {
       this.calib = c;
+      logger.log('calibration_complete', { hipY: c.hipY.toFixed(3), shoulderY: c.shoulderY.toFixed(3), sw: c.sw.toFixed(3) });
       this.newRound();
       this.overlay.setBanner('');
       onDone();
@@ -244,6 +248,7 @@ class Control {
   }
 
   private newRound() {
+    logger.log('round_started');
     this.gestures.reset();
     this.guard.reset();
     this.stoppedJogging = false;
