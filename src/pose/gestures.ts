@@ -40,14 +40,24 @@ const avg = (a: number, b: number) => (a + b) / 2;
 
 /** Picks out the body from raw landmarks (x, y in 0..1, y down). Returns null when shoulders or hips are unsure. */
 export function readBody(lm: Pt[] | undefined, t: number, aspect: number): Body | null {
-  if (!lm || lm.length < 25) return null;
+  logger.startTimer('readBody');
+  if (!lm || lm.length < 25) {
+    logger.endTimer('readBody', { result: 'invalid_landmarks' });
+    return null;
+  }
   const minV = POSE.tracking.minVisibility;
-  for (const i of [LM.lShoulder, LM.rShoulder, LM.lHip, LM.rHip]) if (!(lm[i].v >= minV)) return null;
-  const X = (i: number) => -lm[i].x * aspect; // mirrored: the player's left is the image's right
+  for (const i of [LM.lShoulder, LM.rShoulder, LM.lHip, LM.rHip]) if (!(lm[i].v >= minV)) {
+    logger.endTimer('readBody', { result: 'low_visibility' });
+    return null;
+  }
+  const X = (i: number) => -lm[i].x * aspect;
   const Y = (i: number) => lm[i].y;
   const sw = Math.hypot(X(LM.lShoulder) - X(LM.rShoulder), Y(LM.lShoulder) - Y(LM.rShoulder));
-  if (sw < 1e-3) return null;
-  return {
+  if (sw < 1e-3) {
+    logger.endTimer('readBody', { result: 'invalid_shoulder_width' });
+    return null;
+  }
+  const body: Body = {
     t,
     hipX: avg(X(LM.lHip), X(LM.rHip)),
     hipU: 1 - avg(lm[LM.lHip].x, lm[LM.rHip].x),
@@ -57,6 +67,8 @@ export function readBody(lm: Pt[] | undefined, t: number, aspect: number): Body 
     wristL: (Y(LM.lWrist) - Y(LM.lShoulder)) / sw,
     wristR: (Y(LM.rWrist) - Y(LM.rShoulder)) / sw,
   };
+  logger.endTimer('readBody', { result: 'success', sw: sw.toFixed(3) });
+  return body;
 }
 
 /** Where the hip stands in the camera picture picks the lane: left third, middle third, right third. */
@@ -122,6 +134,7 @@ export class JogDetector {
   sync = 0;
 
   update(b: Body): boolean {
+    logger.startTimer('jogDetector_update');
     this.l.update(b.wristL, b.t);
     this.r.update(b.wristR, b.t);
     this.hist.push({ t: b.t, l: b.wristL, r: b.wristR });
@@ -131,6 +144,7 @@ export class JogDetector {
     if (!this.previousJogging && this.jogging) logger.log('jog_started', { rate: this.rate.toFixed(2), sync: this.sync.toFixed(2) });
     if (this.previousJogging && !this.jogging) logger.log('jog_stopped', { rate: this.rate.toFixed(2) });
     this.previousJogging = this.jogging;
+    logger.endTimer('jogDetector_update', { jogging: this.jogging, sync: this.sync.toFixed(2) });
     return this.jogging;
   }
 
@@ -169,21 +183,28 @@ export class JumpCrouch {
   rise = 0;
 
   update(b: Body, c: Calib): Move | null {
+    logger.startTimer('jumpCrouch_update');
     const { jump, crouch } = POSE;
     const dt = this.lastT < 0 ? 0 : b.t - this.lastT;
     this.lastT = b.t;
     this.lock = Math.max(0, this.lock - dt);
     this.rise = (c.hipY - b.hipY) / c.sw;
     if (!this.armed && Math.abs(this.rise) < Math.min(jump.rise, crouch.drop) / 2) this.armed = true;
-    if (this.lock > 0 || !this.armed) return null;
+    if (this.lock > 0 || !this.armed) {
+      logger.endTimer('jumpCrouch_update', { result: 'locked_or_disarmed' });
+      return null;
+    }
     if (this.rise >= jump.rise) {
       logger.log('jump_detected', { rise: this.rise.toFixed(3), threshold: jump.rise.toFixed(3) });
+      logger.endTimer('jumpCrouch_update', { result: 'jump' });
       return this.fire(jump.lock, 'up');
     }
     if (-this.rise >= crouch.drop) {
       logger.log('crouch_detected', { drop: (-this.rise).toFixed(3), threshold: crouch.drop.toFixed(3) });
+      logger.endTimer('jumpCrouch_update', { result: 'crouch' });
       return this.fire(crouch.lock, 'down');
     }
+    logger.endTimer('jumpCrouch_update', { result: 'no_move', rise: this.rise.toFixed(3) });
     return null;
   }
 
@@ -211,6 +232,7 @@ export class Gestures {
 
   /** Jump/squat moves of this frame. The wanted lane is in `lane.zone`. */
   update(b: Body, c: Calib): Move[] {
+    logger.startTimer('gestures_update');
     const dt = this.lastT < 0 ? 0 : b.t - this.lastT;
     this.lastT = b.t;
     const out: Move[] = [];
@@ -219,6 +241,7 @@ export class Gestures {
     if (v) out.push(v);
     this.lane.update(b);
     if (!v && Math.abs(this.jc.rise) < POSE.jump.rise / 2) adaptCalib(c, b, dt);
+    logger.endTimer('gestures_update', { moves: out.length, lane: this.lane.zone });
     return out;
   }
 
