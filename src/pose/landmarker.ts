@@ -13,6 +13,7 @@ export class Landmarker {
   private busy = false;
   private frameNo = 0;
   private inferenceTimer = '';
+  private frameStartTime = 0;
 
   private constructor(private worker: Worker, private onResult: OnResult) {
     worker.onmessage = (e: MessageEvent) => {
@@ -21,7 +22,14 @@ export class Landmarker {
       this.busy = false;
       this.detectMs = m.ms;
       if (this.inferenceTimer) {
-        logger.endTimer(this.inferenceTimer, { inference_ms: m.ms, landmarks: m.lm?.length || 0 });
+        const totalTime = performance.now() - this.frameStartTime;
+        const workerOverhead = totalTime - m.ms;
+        logger.endTimer(this.inferenceTimer, {
+          inference_ms: m.ms.toFixed(2),
+          total_ms: totalTime.toFixed(2),
+          overhead_ms: workerOverhead.toFixed(2),
+          landmarks: m.lm?.length || 0
+        });
         this.inferenceTimer = '';
       }
       this.onResult(m.lm, m.t);
@@ -52,11 +60,19 @@ export class Landmarker {
     if (this.frameNo++ % POSE.detectEvery !== 0 || this.busy) return;
     this.busy = true;
     this.inferenceTimer = `pose_inference_${timeMs}`;
+    this.frameStartTime = performance.now();
     logger.startTimer(this.inferenceTimer);
+    logger.startTimer('createImageBitmap');
     createImageBitmap(video).then(
-      (bitmap) => this.worker.postMessage({ type: 'frame', bitmap, t: timeMs }, [bitmap]),
+      (bitmap) => {
+        logger.endTimer('createImageBitmap', { result: 'success' });
+        logger.startTimer('postMessage_to_worker');
+        this.worker.postMessage({ type: 'frame', bitmap, t: timeMs }, [bitmap]);
+        logger.endTimer('postMessage_to_worker', { result: 'sent' });
+      },
       () => {
         this.busy = false;
+        logger.endTimer('createImageBitmap', { result: 'failed' });
         if (this.inferenceTimer) {
           logger.endTimer(this.inferenceTimer, { result: 'bitmap_creation_failed' });
           this.inferenceTimer = '';

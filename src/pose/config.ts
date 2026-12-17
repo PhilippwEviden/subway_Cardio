@@ -7,7 +7,7 @@ export const POSE = {
   wasm: 'mediapipe/wasm',
   camera: { width: 640, height: 480, fps: 30 },
   /** run pose detection on every n-th camera frame only (2 → 15 per second at 30 fps); it runs in a worker */
-  detectEvery: 2,
+  detectEvery: 1,
 
   smoothing: { minCutoff: 2, beta: 0.05, dCutoff: 1.0 },
 
