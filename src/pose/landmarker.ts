@@ -10,16 +10,16 @@ export class Landmarker {
   delegate = '';
   /** time the worker spent on the last picture */
   detectMs = 0;
-  private busy = false;
   private frameNo = 0;
   private inferenceTimer = '';
   private frameStartTime = 0;
+  private pendingFrame: { video: HTMLVideoElement; timeMs: number } | null = null;
+  private processingFrame = false;
 
   private constructor(private worker: Worker, private onResult: OnResult) {
     worker.onmessage = (e: MessageEvent) => {
       const m = e.data;
       if (m.type !== 'result') return;
-      this.busy = false;
       this.detectMs = m.ms;
       if (this.inferenceTimer) {
         const totalTime = performance.now() - this.frameStartTime;
@@ -28,11 +28,20 @@ export class Landmarker {
           inference_ms: m.ms.toFixed(2),
           total_ms: totalTime.toFixed(2),
           overhead_ms: workerOverhead.toFixed(2),
-          landmarks: m.lm?.length || 0
+          landmarks: m.lm?.length || 0,
+          queued: this.pendingFrame ? 'yes' : 'no'
         });
         this.inferenceTimer = '';
       }
       this.onResult(m.lm, m.t);
+      this.processingFrame = false;
+
+      // Wenn eine Frame in der Queue wartet, sofort verarbeiten
+      if (this.pendingFrame) {
+        const pf = this.pendingFrame;
+        this.pendingFrame = null;
+        this.send(pf.video, pf.timeMs);
+      }
     };
   }
 
@@ -55,10 +64,19 @@ export class Landmarker {
     });
   }
 
-  /** Call once per camera frame. Sends it to the worker unless it is skipped or the worker is still busy. */
+  /** Call once per camera frame. Sends it to the worker unless skipped. Queue frames if worker is busy. */
   offer(video: HTMLVideoElement, timeMs: number) {
-    if (this.frameNo++ % POSE.detectEvery !== 0 || this.busy) return;
-    this.busy = true;
+    if (this.frameNo++ % POSE.detectEvery !== 0) return;
+    if (!this.processingFrame) {
+      this.send(video, timeMs);
+    } else {
+      logger.log('frame_queued', { timeMs });
+      this.pendingFrame = { video, timeMs };
+    }
+  }
+
+  private send(video: HTMLVideoElement, timeMs: number) {
+    this.processingFrame = true;
     this.inferenceTimer = `pose_inference_${timeMs}`;
     this.frameStartTime = performance.now();
     logger.startTimer(this.inferenceTimer);
@@ -71,7 +89,7 @@ export class Landmarker {
         logger.endTimer('postMessage_to_worker', { result: 'sent' });
       },
       () => {
-        this.busy = false;
+        this.processingFrame = false;
         logger.endTimer('createImageBitmap', { result: 'failed' });
         if (this.inferenceTimer) {
           logger.endTimer(this.inferenceTimer, { result: 'bitmap_creation_failed' });
